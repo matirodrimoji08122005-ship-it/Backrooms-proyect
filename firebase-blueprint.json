@@ -1,0 +1,126 @@
+{
+  "entities": {
+    "PlayerAccount": {
+      "title": "PlayerAccount",
+      "description": "Roblox-style Backrooms player profile (no email stored) with age-tiered edition, camera age verification status, and creator chat approval flag.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the account owner" },
+        "username": { "type": "string", "description": "Unique display username (3-24 chars)" },
+        "passwordHash": { "type": "string", "description": "64-char SHA-256 hash of user password" },
+        "gender": { "type": "string", "enum": ["HOMBRE", "MUJER"], "description": "Selected player gender" },
+        "birthYear": { "type": "integer", "description": "Birth year" },
+        "birthMonth": { "type": "integer", "description": "Birth month (1-12)" },
+        "birthDay": { "type": "integer", "description": "Birth day (1-31)" },
+        "age": { "type": "integer", "description": "Calculated age in years (5-120)" },
+        "ageTier": {
+          "type": "string",
+          "enum": ["KIDS_REDACTED", "PRETEEN_REDACTED", "FULL_UNREDACTED"],
+          "description": "Age-gated Backrooms edition"
+        },
+        "ageField": {
+          "type": "string",
+          "enum": ["FIELD_KIDS_5_12", "FIELD_12_15", "FIELD_16_PLUS"],
+          "description": "Isolated social & chat field"
+        },
+        "ageVerifiedWithCamera": { "type": "boolean", "description": "Whether age was verified via CameraX check" },
+        "chatApprovedByCreator": { "type": "boolean", "description": "Creator-granted chat approval for 5-12 accounts" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId", "username", "passwordHash", "gender",
+        "birthYear", "birthMonth", "birthDay", "age",
+        "ageTier", "ageField", "ageVerifiedWithCamera",
+        "chatApprovedByCreator", "createdAt", "updatedAt"
+      ]
+    },
+    "ChatPermissionRequest": {
+      "title": "ChatPermissionRequest",
+      "description": "Permission request from a 5-12 Backrooms [REDACTED] player asking the creator to unlock text chat.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "age": { "type": "integer" },
+        "ageField": { "type": "string", "enum": ["FIELD_KIDS_5_12"] },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "DENIED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "age", "ageField", "status", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time text chat message strictly scoped to an age field.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "ageField": { "type": "string", "enum": ["FIELD_KIDS_5_12", "FIELD_12_15", "FIELD_16_PLUS"] },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "ageField", "text", "createdAt"]
+    },
+    "MultiplayerRoom": {
+      "title": "MultiplayerRoom",
+      "description": "Age-field-scoped multiplayer Backrooms lobby (12-15 and 16+ only).",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string" },
+        "roomName": { "type": "string" },
+        "ageField": { "type": "string", "enum": ["FIELD_12_15", "FIELD_16_PLUS"] },
+        "levelId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostUid", "roomName", "ageField", "levelId", "createdAt", "updatedAt"]
+    },
+    "MultiplayerPlayer": {
+      "title": "MultiplayerPlayer",
+      "description": "Live position, orientation, and voice chat status of a player in a multiplayer room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "gender": { "type": "string", "enum": ["HOMBRE", "MUJER"] },
+        "ageField": { "type": "string", "enum": ["FIELD_12_15", "FIELD_16_PLUS"] },
+        "levelId": { "type": "string" },
+        "x": { "type": "number" },
+        "z": { "type": "number" },
+        "yawDeg": { "type": "number" },
+        "voiceSpeaking": { "type": "boolean" },
+        "voiceMicLevel": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "username", "gender", "ageField",
+        "levelId", "x", "z", "yawDeg",
+        "voiceSpeaking", "voiceMicLevel", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/accounts/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerAccount" },
+      "description": "Player account profiles scoped to Firebase UID."
+    },
+    "/chatPermissions/{userId}": {
+      "schema": { "$ref": "#/entities/ChatPermissionRequest" },
+      "description": "Creator-moderated chat permission requests for 5-12 players."
+    },
+    "/chatChannels/{ageField}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Age-field isolated real-time text chat messages."
+    },
+    "/multiplayerRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MultiplayerRoom" },
+      "description": "Age-field isolated multiplayer Backrooms rooms (12-15 and 16+)."
+    },
+    "/multiplayerRooms/{roomId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/MultiplayerPlayer" },
+      "description": "Live multiplayer 3D coordinates and voice chat state inside a room."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Backrooms 3D",
+  "description": "Exploración 3D en primera persona por los niveles de The Backrooms [REDACTED] con gráficos OpenGL ES 3.0, audio dinámico, Nivel ! de 10 km, Nivel Moai, Nivel 521, Nivel Fun y múltiples finales.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

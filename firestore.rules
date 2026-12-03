@@ -1,0 +1,295 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isCreator() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email_verified' in request.auth.token &&
+         'email' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         request.auth.token.email == 'matirodrimoji08122005@gmail.com')
+      );
+    }
+
+    function hasAccount() {
+      return exists(/databases/$(database)/documents/accounts/$(request.auth.uid));
+    }
+
+    function myAccount() {
+      return get(/databases/$(database)/documents/accounts/$(request.auth.uid)).data;
+    }
+
+    function isValidAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 24 &&
+             data.passwordHash is string && data.passwordHash.size() == 64 &&
+             data.gender in ['HOMBRE', 'MUJER'] &&
+             data.birthYear is int && data.birthYear >= 1910 && data.birthYear <= 2025 &&
+             data.birthMonth is int && data.birthMonth >= 1 && data.birthMonth <= 12 &&
+             data.birthDay is int && data.birthDay >= 1 && data.birthDay <= 31 &&
+             data.age is int && data.age >= 5 && data.age <= 120 &&
+             data.ageTier in ['KIDS_REDACTED', 'PRETEEN_REDACTED', 'FULL_UNREDACTED'] &&
+             data.ageField in ['FIELD_KIDS_5_12', 'FIELD_12_15', 'FIELD_16_PLUS'] &&
+             data.ageVerifiedWithCamera is bool &&
+             data.chatApprovedByCreator is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatPermission(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 24 &&
+             data.age is int && data.age >= 5 && data.age <= 12 &&
+             data.ageField == 'FIELD_KIDS_5_12' &&
+             data.status in ['PENDING', 'APPROVED', 'DENIED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data) {
+      return data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 3 && data.senderName.size() <= 24 &&
+             data.ageField in ['FIELD_KIDS_5_12', 'FIELD_12_15', 'FIELD_16_PLUS'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidMultiplayerRoom(data) {
+      return data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.roomName is string && data.roomName.size() >= 3 && data.roomName.size() <= 40 &&
+             data.ageField in ['FIELD_12_15', 'FIELD_16_PLUS'] &&
+             data.levelId is string && data.levelId.size() >= 3 && data.levelId.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMultiplayerPlayer(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 24 &&
+             data.gender in ['HOMBRE', 'MUJER'] &&
+             data.ageField in ['FIELD_12_15', 'FIELD_16_PLUS'] &&
+             data.levelId is string && data.levelId.size() >= 3 && data.levelId.size() <= 40 &&
+             data.x is number && data.z is number && data.yawDeg is number &&
+             data.voiceSpeaking is bool &&
+             data.voiceMicLevel is number && data.voiceMicLevel >= 0.0 && data.voiceMicLevel <= 1.0 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isKidsChatApproved(uid) {
+      return exists(/databases/$(database)/documents/chatPermissions/$(uid)) &&
+             get(/databases/$(database)/documents/chatPermissions/$(uid)).data.status == 'APPROVED';
+    }
+
+    // 1. Admins / Creator collection (read-only for self check)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+    }
+
+    // 2. Player Accounts
+    match /accounts/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isCreator());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isCreator());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().chatApprovedByCreator == false &&
+                       incoming().keys().hasAll([
+                         'userId', 'username', 'passwordHash', 'gender',
+                         'birthYear', 'birthMonth', 'birthDay', 'age',
+                         'ageTier', 'ageField', 'ageVerifiedWithCamera',
+                         'chatApprovedByCreator', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'username', 'passwordHash', 'gender',
+                         'birthYear', 'birthMonth', 'birthDay', 'age',
+                         'ageTier', 'ageField', 'ageVerifiedWithCamera',
+                         'chatApprovedByCreator', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidAccount(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidAccount(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isCreator() && incoming().diff(existing()).affectedKeys().hasOnly(['chatApprovedByCreator', 'updatedAt'])) ||
+                         (request.auth.uid == userId &&
+                          incoming().chatApprovedByCreator == existing().chatApprovedByCreator &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'username', 'passwordHash', 'gender',
+                            'birthYear', 'birthMonth', 'birthDay', 'age',
+                            'ageTier', 'ageField', 'ageVerifiedWithCamera', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 3. Creator Chat Permission Requests (for 5-12 Backrooms [REDACTED] accounts)
+    match /chatPermissions/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isCreator());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isCreator());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['userId', 'username', 'age', 'ageField', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'age', 'ageField', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidChatPermission(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidChatPermission(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isCreator() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (request.auth.uid == userId &&
+                          existing().status == 'DENIED' &&
+                          incoming().status == 'PENDING' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'username', 'age', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isCreator());
+    }
+
+    // 4. Age-Field Isolated Real-Time Text Chat
+    match /chatChannels/{ageField}/messages/{messageId} {
+      allow get, list: if isSignedIn() &&
+                          ageField in ['FIELD_KIDS_5_12', 'FIELD_12_15', 'FIELD_16_PLUS'] &&
+                          (
+                            isCreator() ||
+                            (hasAccount() &&
+                             myAccount().ageField == ageField &&
+                             myAccount().ageVerifiedWithCamera == true &&
+                             (ageField != 'FIELD_KIDS_5_12' || isKidsChatApproved(request.auth.uid)))
+                          );
+
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       ageField in ['FIELD_KIDS_5_12', 'FIELD_12_15', 'FIELD_16_PLUS'] &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().ageField == ageField &&
+                       incoming().keys().hasAll(['senderId', 'senderName', 'ageField', 'text', 'createdAt']) &&
+                       incoming().keys().hasOnly(['senderId', 'senderName', 'ageField', 'text', 'createdAt']) &&
+                       isValidChatMessage(incoming()) &&
+                       (
+                         isCreator() ||
+                         (hasAccount() &&
+                          myAccount().ageField == ageField &&
+                          myAccount().ageVerifiedWithCamera == true &&
+                          (ageField != 'FIELD_KIDS_5_12' || isKidsChatApproved(request.auth.uid)))
+                       );
+
+      allow update, delete: if false;
+    }
+
+    // 5. Age-Field Isolated Multiplayer Rooms (12-15 & 16+ only; 5-12 strictly excluded)
+    match /multiplayerRooms/{roomId} {
+      allow get, list: if isSignedIn() &&
+                          (
+                            isCreator() ||
+                            (resource.data.ageField in ['FIELD_12_15', 'FIELD_16_PLUS'] &&
+                             hasAccount() &&
+                             myAccount().ageVerifiedWithCamera == true &&
+                             myAccount().ageField == resource.data.ageField)
+                          );
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().ageField in ['FIELD_12_15', 'FIELD_16_PLUS'] &&
+                       incoming().keys().hasAll(['hostUid', 'roomName', 'ageField', 'levelId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['hostUid', 'roomName', 'ageField', 'levelId', 'createdAt', 'updatedAt']) &&
+                       isValidMultiplayerRoom(incoming()) &&
+                       hasAccount() &&
+                       myAccount().ageVerifiedWithCamera == true &&
+                       myAccount().ageField == incoming().ageField;
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidMultiplayerRoom(incoming()) &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().ageField == existing().ageField &&
+                       incoming().createdAt == existing().createdAt &&
+                       (incoming().hostUid == request.auth.uid || isCreator()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['levelId', 'roomName', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(roomId) && (existing().hostUid == request.auth.uid || isCreator());
+
+      match /players/{playerId} {
+        allow get, list: if isSignedIn() &&
+                            exists(/databases/$(database)/documents/multiplayerRooms/$(roomId)) &&
+                            (
+                              isCreator() ||
+                              (get(/databases/$(database)/documents/multiplayerRooms/$(roomId)).data.ageField in ['FIELD_12_15', 'FIELD_16_PLUS'] &&
+                               hasAccount() &&
+                               myAccount().ageVerifiedWithCamera == true &&
+                               myAccount().ageField == get(/databases/$(database)/documents/multiplayerRooms/$(roomId)).data.ageField)
+                            );
+
+        allow create: if isSignedIn() &&
+                         isValidId(playerId) &&
+                         request.auth.uid == playerId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().ageField in ['FIELD_12_15', 'FIELD_16_PLUS'] &&
+                         incoming().keys().hasAll([
+                           'userId', 'username', 'gender', 'ageField',
+                           'levelId', 'x', 'z', 'yawDeg',
+                           'voiceSpeaking', 'voiceMicLevel', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'username', 'gender', 'ageField',
+                           'levelId', 'x', 'z', 'yawDeg',
+                           'voiceSpeaking', 'voiceMicLevel', 'updatedAt'
+                         ]) &&
+                         isValidMultiplayerPlayer(incoming()) &&
+                         hasAccount() &&
+                         myAccount().ageVerifiedWithCamera == true &&
+                         myAccount().ageField == incoming().ageField &&
+                         exists(/databases/$(database)/documents/multiplayerRooms/$(roomId)) &&
+                         get(/databases/$(database)/documents/multiplayerRooms/$(roomId)).data.ageField == incoming().ageField;
+
+        allow update: if isSignedIn() &&
+                         isValidId(playerId) &&
+                         request.auth.uid == playerId &&
+                         isValidMultiplayerPlayer(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().ageField == existing().ageField &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'username', 'gender', 'levelId', 'x', 'z', 'yawDeg',
+                           'voiceSpeaking', 'voiceMicLevel', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(playerId) && (request.auth.uid == playerId || isCreator());
+      }
+    }
+  }
+}

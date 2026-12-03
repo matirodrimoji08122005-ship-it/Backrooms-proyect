@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Backrooms 3D</string>
+    <string name="subtitle_redacted">THE BACKROOMS [REDACTED]</string>
+    <string name="btn_enter_backrooms">ENTRAR A LOS BACKROOMS</string>
+    <string name="btn_level_select">ARCHIVO DE NIVELES</string>
+    <string name="btn_endings">FINALES Y REGISTRO</string>
+    <string name="btn_resume">REANUDAR EXPLORACIÓN</string>
+    <string name="btn_restart_level">REINTENTAR NIVEL</string>
+    <string name="btn_exit_menu">VOLVER AL MENÚ</string>
+    <string name="btn_interact">INTERACTUAR</string>
+    <string name="label_rec">● REC VHS-09</string>
+    <string name="label_safe">CLASE: SAFE · SIN ENTIDADES HOSTILES</string>
+    <string name="label_hostile">CLASE: PELIGRO · ENTIDADES HOSTILES</string>
+    <string name="error_gl_unsupported">Este dispositivo no soporta OpenGL ES 3.0.</string>
+</resources>
